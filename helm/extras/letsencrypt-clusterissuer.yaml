@@ -1,0 +1,29 @@
+# Let's Encrypt production ClusterIssuer (HTTP-01 solved via the Traefik ingress).
+#
+# Companion to selfsigned-cluster-issuer.yaml, for clusters that should issue
+# publicly trusted certs. The k3s Terraform deployment (deploy/terraform/k3s)
+# generates and applies this automatically; this file documents what it creates
+# and lets you apply it by hand:
+#
+#   kubectl apply -f helm/extras/letsencrypt-clusterissuer.yaml
+#
+# Then enable TLS in the chart values:
+#   ingress.tls.enabled=true
+#   ingress.tls.clusterIssuer=letsencrypt-prod
+#
+# Replace the email and, on a non-Traefik cluster, the ingressClassName.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: you@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
