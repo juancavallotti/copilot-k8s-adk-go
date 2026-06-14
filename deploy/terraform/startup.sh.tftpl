@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # First-boot provisioning for the recipes single-VM deployment.
+#
 # Rendered by Terraform (templatefile): the tokens project_id, secret_id,
-# repo_url, repo_ref, image_tag and domain are substituted by Terraform;
-# plain $VAR tokens are ordinary shell variables.
+# image_tag and domain are substituted by Terraform; plain $VAR tokens are
+# ordinary shell variables.
+#
+# No source code lands on the VM: it pulls the published images from Docker Hub
+# and gets only the compose + Caddy config (injected via instance metadata).
 set -euxo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y git jq curl ca-certificates
+apt-get install -y jq curl ca-certificates
 
 # --- Docker Engine + compose plugin (official convenience script) ---
 if ! command -v docker >/dev/null 2>&1; then
@@ -16,8 +20,13 @@ fi
 systemctl enable --now docker
 
 APP_DIR=/opt/recipes
-SRC_DIR="$APP_DIR/src"
-mkdir -p "$APP_DIR"
+mkdir -p "$APP_DIR/deploy"
+
+# Read an instance metadata attribute by key.
+fetch_meta() {
+  curl -s -H "Metadata-Flavor: Google" \
+    "http://metadata.google.internal/computeMetadata/v1/instance/attributes/$1"
+}
 
 # --- Fetch the whole .env (stored as a single Secret Manager secret) ---
 # Uses the instance service account's metadata token; no gcloud needed.
@@ -34,16 +43,10 @@ curl -s -H "Authorization: Bearer $TOKEN" \
   echo "IMAGE_TAG=${image_tag}"
 } >> "$APP_DIR/.env"
 
-# --- Clone (or update) the repo for the compose descriptor + Caddyfile ---
-if [ -d "$SRC_DIR/.git" ]; then
-  git -C "$SRC_DIR" fetch --depth 1 origin "${repo_ref}"
-  git -C "$SRC_DIR" reset --hard "origin/${repo_ref}"
-else
-  git clone --depth 1 --branch "${repo_ref}" "${repo_url}" "$SRC_DIR"
-fi
-
-# Compose auto-loads ./.env from the project (working) directory for interpolation.
-cp "$APP_DIR/.env" "$SRC_DIR/.env"
+# --- Config files (injected by Terraform via metadata, not git) ---
+fetch_meta compose-base > "$APP_DIR/docker-compose.yml"
+fetch_meta compose-prod > "$APP_DIR/deploy/docker-compose.prod.yml"
+fetch_meta caddyfile    > "$APP_DIR/deploy/Caddyfile"
 
 # --- systemd unit so the stack (re)starts on every boot ---
 cat > /etc/systemd/system/recipes.service <<'UNIT'
@@ -56,7 +59,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/opt/recipes/src
+WorkingDirectory=/opt/recipes
 ExecStartPre=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml pull
 ExecStart=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --no-build
 ExecStop=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml down

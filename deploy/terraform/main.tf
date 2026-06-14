@@ -99,11 +99,18 @@ resource "google_compute_instance" "vm" {
     scopes = ["cloud-platform"]
   }
 
+  # Config files are injected here (read locally at apply time) and fetched from
+  # the metadata server by the startup script — so no source code or git clone
+  # ever lands on the VM.
+  metadata = {
+    compose-base = file("${path.module}/../../docker-compose.yml")
+    compose-prod = file("${path.module}/../docker-compose.prod.yml")
+    caddyfile    = file("${path.module}/../Caddyfile")
+  }
+
   metadata_startup_script = templatefile("${path.module}/startup.sh.tftpl", {
     project_id = var.project_id
     secret_id  = google_secret_manager_secret.env.secret_id
-    repo_url   = var.repo_url
-    repo_ref   = var.repo_ref
     image_tag  = var.image_tag
     domain     = var.domain
   })

@@ -6,9 +6,11 @@ Provisions one `e2-medium` GCE instance that runs the repo's
 Encrypt** certificate. The site is published at `recipes.juancavallotti.com`
 via a Cloud DNS A record.
 
-No Kubernetes, no load balancer. The VM pulls the published
-`juancavallotti/recipes-*` images from Docker Hub — keep building/pushing them
-the usual way (`task release:images`).
+No Kubernetes, no load balancer. **No source code on the VM** — it pulls the
+published `juancavallotti/recipes-*` images from Docker Hub (build/push them
+with `task push:images:amd64`) and gets only the compose + Caddy config, which
+Terraform injects via instance metadata. There is no `git clone` and no GitHub
+dependency.
 
 ## Architecture
 
@@ -20,7 +22,8 @@ Cloud DNS  recipes.juancavallotti.com ──> static IP
                                    │    ├─ /agent* ─> agent:4100  (SSE)
                                    │    └─ /      ─> web:3000
                                    ├─ web / backend / agent / postgres (compose)
-                                   └─ reads .env from Secret Manager at boot
+                                   ├─ .env  <- Secret Manager (at boot)
+                                   └─ compose.yml + Caddyfile <- TF metadata (at boot)
 ```
 
 ## What it creates
@@ -30,8 +33,8 @@ Cloud DNS  recipes.juancavallotti.com ──> static IP
   `dotenv_path`, default `../../.env`).
 - Static external IP + firewall rules (80/443 open; 22 per `ssh_source_ranges`).
 - The `e2-medium` instance, whose startup script installs Docker, fetches the
-  `.env`, clones this repo, and runs the prod compose stack via a `systemd` unit
-  (so it survives reboots).
+  `.env` (Secret Manager) and the compose/Caddy config (instance metadata), and
+  runs the prod stack via a `systemd` unit (so it survives reboots).
 - A Cloud DNS A record `recipes` -> the static IP.
 
 ## Prerequisites
@@ -63,9 +66,14 @@ terraform output           # static_ip, url, ssh_command
   Terraform, it is stored in state — keep state local/private (this dir's
   `.gitignore` excludes `*.tfstate` and `*.tfvars`). For a lab this is fine; to
   avoid it, create the secret value out-of-band with `gcloud` instead.
-- **Updating the running app:** rebuild/push images, then on the VM
-  `sudo systemctl restart recipes` (its `ExecStartPre` pulls latest, then
-  `up -d`). To change the `.env`, add a new secret version and restart.
+- **Updating the running app:** rebuild/push images (`task push:images:amd64`),
+  then on the VM `sudo systemctl restart recipes` (its `ExecStartPre` pulls
+  latest, then `up -d`).
+- **Changing config or secrets:** edit the compose/Caddy files or `.env` locally
+  and `terraform apply` (updates the metadata / a new secret version). The VM
+  picks them up on next boot — `gcloud compute instances reset <name>` — or
+  re-run the startup script. (The running `systemd` unit only does
+  `compose pull/up`, not a re-fetch.)
 - **Persistence:** `postgres-data`, `agent-images`, and `caddy-data` are Docker
   named volumes on the boot disk — destroyed with the VM. Out of scope to put
   them on a separate persistent disk.
@@ -73,4 +81,3 @@ terraform output           # static_ip, url, ssh_command
   Manager + Cloud DNS negligible. No load balancer.
 - **Teardown:** `terraform destroy` removes everything (VM, IP, secret, DNS
   record, SA, firewall rules).
-```

@@ -44,18 +44,6 @@ variable "ssh_source_ranges" {
   default     = ["0.0.0.0/0"]
 }
 
-variable "repo_url" {
-  type        = string
-  description = "Git URL the VM clones for the compose descriptor + Caddyfile."
-  default     = "https://github.com/juancavallotti/copilot-k8s-adk-go.git"
-}
-
-variable "repo_ref" {
-  type        = string
-  description = "Git branch/tag the VM checks out."
-  default     = "main"
-}
-
 variable "image_tag" {
   type        = string
   description = "Tag for the published juancavallotti/recipes-* images to run."

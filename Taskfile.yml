@@ -57,6 +57,11 @@ tasks:
       - docker push {{.IMAGE_AGENT}}:{{.TAG}}
       - docker push {{.IMAGE_WEB}}:{{.TAG}}
 
+  push:images:amd64:
+    desc: 'Build and push all images to Docker Hub for linux/amd64 (the GCE VM arch) via buildx. Tag via: task push:images:amd64 -- 0.4.0'
+    cmds:
+      - ./scripts/push-images.sh {{.CLI_ARGS}}
+
   publish:ttlsh:
     desc: Push all images to ttl.sh (ephemeral OCI registry) and write dist/values.ttlsh.yaml
     deps: [build:images]
