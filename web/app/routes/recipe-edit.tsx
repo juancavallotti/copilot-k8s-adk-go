@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect } from "react";
+import { type FormEvent, useEffect, useRef } from "react";
 import {
   Link,
   redirect,
@@ -10,6 +10,7 @@ import {
 } from "react-router";
 
 import { RecipeEditor } from "~/components/recipe-editor";
+import { RecipePhotosEditor } from "~/components/recipe-photos-editor";
 import type { RecipePatchBody } from "~/lib/recipe-api";
 import { draftToRecipePatch } from "~/lib/recipe-draft";
 import {
@@ -90,28 +91,33 @@ function RecipeEditContent() {
   const { state, dispatch } = useEditRecipeState();
   const { baseRecipe, draft, loadError, saveError, submitting } = state;
 
+  // Seed the editable draft only once per recipe id. Photo mutations submit
+  // to a resource route, which revalidates this loader; re-seeding on every
+  // revalidation would clobber the user's unsaved field edits.
+  const seededIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (id == null || id === "") {
       dispatch({
         type: EditRecipeActionType.MISSING_ID,
         data: "Missing recipe id.",
       });
+      seededIdRef.current = null;
       return;
     }
-    dispatch({ type: EditRecipeActionType.LOAD_RESET });
+    if (seededIdRef.current === id) return;
     if (loaderData.error) {
       dispatch({
         type: EditRecipeActionType.LOAD_FAILED,
         data: loaderData.error,
       });
-    } else if (
-      loaderData.recipe != null &&
-      loaderData.recipe.id === id
-    ) {
+      seededIdRef.current = null;
+    } else if (loaderData.recipe != null && loaderData.recipe.id === id) {
+      dispatch({ type: EditRecipeActionType.LOAD_RESET });
       dispatch({
         type: EditRecipeActionType.LOAD_SUCCESS,
         data: loaderData.recipe,
       });
+      seededIdRef.current = id;
     }
   }, [id, loaderData, dispatch]);
 
@@ -195,6 +201,8 @@ function RecipeEditContent() {
       <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
         Changes are saved to your library when you click save.
       </p>
+
+      <RecipePhotosEditor recipeId={baseRecipe.id} photos={baseRecipe.photos ?? []} />
 
       <form
         onSubmit={(e) => void handleSubmit(e)}

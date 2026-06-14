@@ -8,6 +8,7 @@ export default [
     index("routes/_index.tsx"),
     route("create", "routes/create.tsx"),
     route("recipe/:id/edit", "routes/recipe-edit.tsx"),
+    route("recipe/:id/photos", "routes/recipe.$id.photos.ts"),
     route("recipe/:id", "routes/recipe.tsx"),
     route("traces", "routes/traces._index.tsx"),
     route("traces/:event_id", "routes/traces.$event_id.tsx"),

@@ -125,6 +125,40 @@ export async function replaceRecipe(
   return res.json() as Promise<Recipe>;
 }
 
+export async function setFeaturedPhoto(
+  request: Request,
+  recipeId: string,
+  photoId: string,
+): Promise<void> {
+  const base = getApiBase(request);
+  const res = await fetch(
+    `${base}/recipes/${encodeURIComponent(recipeId)}/photos/${encodeURIComponent(
+      photoId,
+    )}/featured`,
+    { method: "PUT" },
+  );
+  if (!res.ok) {
+    throw await readJsonError(res);
+  }
+}
+
+export async function deletePhoto(
+  request: Request,
+  recipeId: string,
+  photoId: string,
+): Promise<void> {
+  const base = getApiBase(request);
+  const res = await fetch(
+    `${base}/recipes/${encodeURIComponent(recipeId)}/photos/${encodeURIComponent(
+      photoId,
+    )}`,
+    { method: "DELETE" },
+  );
+  if (!res.ok) {
+    throw await readJsonError(res);
+  }
+}
+
 export async function patchRecipe(
   request: Request,
   id: string,
