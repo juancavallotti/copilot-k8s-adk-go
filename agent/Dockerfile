@@ -47,7 +47,8 @@ WORKDIR /app
 ENV AGENT_ADDR=:4100 \
     AGENT_MODEL=gemini-3.1-flash-lite \
     AGENT_IMAGE_MODEL=gemini-3.1-flash-image-preview \
-    AGENT_INSTRUCTION_PATH=prompts/recipe_copilot.md
+    AGENT_INSTRUCTION_PATH=prompts/recipe_copilot.md \
+    AGENT_IMAGE_OUTPUT_DIR=/agent-images
 
 # DB connection used by recipes-cli when the agent invokes it.
 ENV DB_HOST=recipes-db \
@@ -61,6 +62,8 @@ COPY --from=build /out/recipes-cli /usr/local/bin/recipes-cli
 COPY --from=build /src/agent/prompts/ /app/prompts/
 
 RUN addgroup -S -g 65532 nonroot \
-    && adduser -S -D -H -u 65532 -G nonroot -h /app -s /bin/sh nonroot
+    && adduser -S -D -H -u 65532 -G nonroot -h /app -s /bin/sh nonroot \
+    && mkdir -p /agent-images \
+    && chown nonroot:nonroot /agent-images
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/recipes-agent"]

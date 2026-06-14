@@ -1,0 +1,8 @@
+# Terraform state can contain secret values (the .env stored in Secret Manager)
+# — keep it local/private.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log

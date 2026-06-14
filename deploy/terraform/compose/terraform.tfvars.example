@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored.
+
+project_id       = "your-gcp-project-id"
+dns_managed_zone = "your-clouddns-zone-name" # e.g. "juancavallotti-com"
+
+# Lock SSH to your IP (find it: curl ifconfig.me). Leave default to allow all.
+# ssh_source_ranges = ["203.0.113.4/32"]
+
+# Optional overrides (defaults shown):
+# region            = "us-central1"
+# zone              = "us-central1-a"
+# machine_type      = "e2-medium"
+# domain            = "recipes.juancavallotti.com"
+# image_tag         = "latest"
+# dotenv_path       = "" # empty = repo-root .env

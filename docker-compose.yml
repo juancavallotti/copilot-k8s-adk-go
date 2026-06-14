@@ -1,0 +1,132 @@
+# Docker Compose deployment — an alternative to the Helm chart (see helm/).
+#
+# Brings up the full stack (Postgres + backend API + agent + web) on a single
+# host, fronted by an nginx reverse proxy that mirrors the chart's ingress:
+# a single origin serves the web app at "/" and proxies the agent at "/agent".
+#
+# Quick start:
+#   cp .env.example .env        # then set GEMINI_API_KEY
+#   docker compose up --build   # open http://localhost:8080
+#
+# Images are built locally from the repo's Dockerfiles. To use the published
+# images instead (juancavallotti/recipes-*), replace each `build:` block with
+# the corresponding `image:` line noted below.
+
+services:
+  postgres:
+    build:
+      context: ./database
+    # image: juancavallotti/recipes-db:latest
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-recipes}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Uncomment to reach the database from the host (e.g. psql for debugging).
+    # ports:
+    #   - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-recipes}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    # image: juancavallotti/recipes-api:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      API_ADDR: ":4000"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:-recipes}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # Drives which embedding API key the /search endpoint uses.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  agent:
+    build:
+      # Context MUST be the repo root: agent/Dockerfile compiles both the agent
+      # module and the backend/cli module (recipes-cli).
+      context: .
+      dockerfile: agent/Dockerfile
+    # image: juancavallotti/recipes-agent:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AGENT_ADDR: ":4100"
+      AGENT_MODEL: ${AGENT_MODEL:-gemini-3.1-flash-lite}
+      AGENT_IMAGE_MODEL: ${AGENT_IMAGE_MODEL:-gemini-3.1-flash-image-preview}
+      AGENT_OPENAI_MODEL: ${AGENT_OPENAI_MODEL:-gpt-5.4-mini}
+      AGENT_OPENAI_IMAGE_MODEL: ${AGENT_OPENAI_IMAGE_MODEL:-gpt-image-1-mini}
+      AGENT_ANTHROPIC_MODEL: ${AGENT_ANTHROPIC_MODEL:-claude-haiku-4-5}
+      AGENT_IMAGE_GENERATION_CONCURRENCY: ${AGENT_IMAGE_GENERATION_CONCURRENCY:-3}
+      AGENT_IMAGE_OUTPUT_DIR: /agent-images
+      AGENT_TRACES_CLI: /usr/local/bin/recipes-cli
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:-recipes}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - agent-images:/agent-images
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4100/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  web:
+    build:
+      context: ./web
+    # image: juancavallotti/recipes-web:latest
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      NODE_ENV: production
+      # Server-side loaders/actions reach the backend in-network. Never exposed
+      # to the browser (same role as the chart's recipes.webRecipesApiBase).
+      RECIPES_API_BASE: http://backend:4000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  nginx:
+    image: nginx:alpine
+    depends_on:
+      - web
+      - agent
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+
+volumes:
+  postgres-data:
+  agent-images:
