@@ -77,7 +77,9 @@ terraform output           # static_ip, url, ssh_command
 - **Persistence:** `postgres-data`, `agent-images`, and `caddy-data` are Docker
   named volumes on the boot disk — destroyed with the VM. Out of scope to put
   them on a separate persistent disk.
-- **Cost (rough):** `e2-medium` ~$25/mo; static IP free while attached; Secret
-  Manager + Cloud DNS negligible. No load balancer.
+- **Cost (rough):** `e2-medium` ~$25/mo + boot disk ~$1-3/mo + external IPv4
+  ~$3.65/mo (in-use IPv4 is billed since 2024) ≈ ~$30/mo flat. Secret Manager +
+  Cloud DNS negligible. No load balancer. (E2 gets no sustained-use discount;
+  a 1-yr committed-use discount cuts the VM ~37%.)
 - **Teardown:** `terraform destroy` removes everything (VM, IP, secret, DNS
   record, SA, firewall rules).
