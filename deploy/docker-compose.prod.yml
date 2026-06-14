@@ -1,0 +1,61 @@
+# Production override for the single-VM (GCE) deployment — see deploy/terraform/.
+#
+# Layered on top of the repo's docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml \
+#     pull
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml \
+#     up -d --no-build
+#
+# What it changes versus the base compose file:
+#   - Pulls the published juancavallotti/recipes-* images instead of building
+#     (pull + --no-build means no compilation happens on the VM).
+#   - Replaces the plain-HTTP nginx proxy with Caddy, which terminates TLS and
+#     auto-provisions a Let's Encrypt cert for ${DOMAIN}, on ports 80/443.
+#   - Adds restart policies so the stack survives crashes/reboots.
+#
+# Interpolated vars (IMAGE_TAG, DOMAIN) come from the project .env that the
+# startup script writes; both have safe defaults below.
+
+services:
+  postgres:
+    image: juancavallotti/recipes-db:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  backend:
+    image: juancavallotti/recipes-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  agent:
+    image: juancavallotti/recipes-agent:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  web:
+    image: juancavallotti/recipes-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  # The base nginx proxy is dev-only here; assigning it a profile keeps it from
+  # starting in production (Caddy takes its place).
+  nginx:
+    profiles: ["dev-proxy"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+      - agent
+    environment:
+      DOMAIN: ${DOMAIN:-recipes.juancavallotti.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Project dir is the repo root (first -f file), so paths are repo-relative.
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

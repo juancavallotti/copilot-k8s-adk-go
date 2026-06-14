@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# First-boot provisioning for the recipes single-VM deployment.
+# Rendered by Terraform (templatefile): the tokens project_id, secret_id,
+# repo_url, repo_ref, image_tag and domain are substituted by Terraform;
+# plain $VAR tokens are ordinary shell variables.
+set -euxo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y git jq curl ca-certificates
+
+# --- Docker Engine + compose plugin (official convenience script) ---
+if ! command -v docker >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com | sh
+fi
+systemctl enable --now docker
+
+APP_DIR=/opt/recipes
+SRC_DIR="$APP_DIR/src"
+mkdir -p "$APP_DIR"
+
+# --- Fetch the whole .env (stored as a single Secret Manager secret) ---
+# Uses the instance service account's metadata token; no gcloud needed.
+TOKEN=$(curl -s -H "Metadata-Flavor: Google" \
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
+  | jq -r .access_token)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions/latest:access" \
+  | jq -r '.payload.data' | base64 -d > "$APP_DIR/.env"
+
+# Deploy-time settings consumed by the compose files (interpolation).
+{
+  echo "DOMAIN=${domain}"
+  echo "IMAGE_TAG=${image_tag}"
+} >> "$APP_DIR/.env"
+
+# --- Clone (or update) the repo for the compose descriptor + Caddyfile ---
+if [ -d "$SRC_DIR/.git" ]; then
+  git -C "$SRC_DIR" fetch --depth 1 origin "${repo_ref}"
+  git -C "$SRC_DIR" reset --hard "origin/${repo_ref}"
+else
+  git clone --depth 1 --branch "${repo_ref}" "${repo_url}" "$SRC_DIR"
+fi
+
+# Compose auto-loads ./.env from the project (working) directory for interpolation.
+cp "$APP_DIR/.env" "$SRC_DIR/.env"
+
+# --- systemd unit so the stack (re)starts on every boot ---
+cat > /etc/systemd/system/recipes.service <<'UNIT'
+[Unit]
+Description=Recipes docker-compose stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/recipes/src
+ExecStartPre=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml pull
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --no-build
+ExecStop=/usr/bin/docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml down
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now recipes.service

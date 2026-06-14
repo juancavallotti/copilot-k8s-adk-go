@@ -1,0 +1,36 @@
+# Production reverse proxy for the GCE single-VM deployment (deploy/terraform/).
+#
+# Replaces deploy/nginx.conf for production: Caddy terminates TLS and
+# automatically obtains + renews a free Let's Encrypt certificate for the site
+# address below, redirecting HTTP -> HTTPS. Same single-origin routing as the
+# nginx config and the Helm ingress:
+#   /agent  -> agent service (SSE streaming, large uploads)
+#   /       -> web frontend
+#
+# The site address comes from the DOMAIN env var (set by the Terraform startup
+# script); the default keeps the file usable on its own.
+
+{$DOMAIN:recipes.juancavallotti.com} {
+	# Matches nginx client_max_body_size 25m (recipe image uploads).
+	request_body {
+		max_size 25MB
+	}
+
+	# Agent API — preserves the /agent prefix the agent serves under.
+	# SSE streaming: disable response buffering and keep connections long-lived
+	# (mirrors nginx proxy_buffering off + proxy_read/send_timeout 3600s).
+	handle /agent* {
+		reverse_proxy agent:4100 {
+			flush_interval -1
+			transport http {
+				read_timeout 3600s
+				write_timeout 3600s
+			}
+		}
+	}
+
+	# Web frontend (default backend).
+	handle {
+		reverse_proxy web:3000
+	}
+}
