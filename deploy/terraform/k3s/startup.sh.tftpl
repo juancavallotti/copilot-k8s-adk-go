@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# First-boot provisioning for the recipes single-node k3s deployment.
+#
+# Rendered by Terraform (templatefile): the tokens project_id, secret_id,
+# image_tag, domain, chart_version and acme_email are substituted by Terraform;
+# plain $VAR tokens are ordinary shell variables.
+#
+# No app/chart source on the VM: images come from Docker Hub, the chart from
+# Docker Hub OCI, and only the .env comes from Secret Manager. (No `set -x` —
+# the rendered values contain API keys we don't want on the serial console.)
+set -euo pipefail
+
+# GCE re-runs startup scripts on every boot; k3s's own systemd service keeps the
+# cluster alive across reboots, so skip re-provisioning once it has succeeded.
+if [ -f /opt/recipes/.provisioned ]; then
+  echo "already provisioned; nothing to do"
+  exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y jq curl ca-certificates
+
+mkdir -p /opt/recipes
+
+# --- Fetch the whole .env (stored as a single Secret Manager secret) ---
+TOKEN=$(curl -s -H "Metadata-Flavor: Google" \
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
+  | jq -r .access_token)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions/latest:access" \
+  | jq -r '.payload.data' | base64 -d > /opt/recipes/.env
+
+# --- Install k3s (Traefik + servicelb stay enabled; Traefik serves 80/443) ---
+if ! command -v k3s >/dev/null 2>&1; then
+  curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -
+fi
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+export PATH=$PATH:/usr/local/bin
+
+# Wait for the node to be Ready.
+until kubectl get nodes 2>/dev/null | grep -q ' Ready'; do
+  echo "waiting for k3s node..."
+  sleep 5
+done
+
+# --- Install the Helm CLI ---
+if ! command -v helm >/dev/null 2>&1; then
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+fi
+
+# --- cert-manager (CRDs + controllers) ---
+helm repo add jetstack https://charts.jetstack.io
+helm repo update
+helm upgrade --install cert-manager jetstack/cert-manager \
+  --namespace cert-manager --create-namespace \
+  --set crds.enabled=true \
+  --wait --timeout 5m
+
+# --- Let's Encrypt production ClusterIssuer (HTTP-01 solved via Traefik) ---
+cat > /opt/recipes/clusterissuer.yaml <<EOF
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${acme_email}
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+EOF
+# Retry: the cert-manager webhook may need a moment after --wait.
+for i in $(seq 1 12); do
+  kubectl apply -f /opt/recipes/clusterissuer.yaml && break
+  echo "waiting for cert-manager webhook... ($i)"
+  sleep 10
+done
+
+# --- Render chart values from the .env (secrets stay on the VM, not metadata) ---
+# Pre-initialize so `set -u` is safe even if a key is absent from the .env.
+GEMINI_API_KEY=""; OPENAI_API_KEY=""; ANTHROPIC_API_KEY=""
+EMBEDDING_PROVIDER=""; POSTGRES_USER=""; POSTGRES_PASSWORD=""; POSTGRES_DB=""
+set -a; . /opt/recipes/.env; set +a
+[ -n "$EMBEDDING_PROVIDER" ] || EMBEDDING_PROVIDER=gemini
+[ -n "$POSTGRES_USER" ]     || POSTGRES_USER=postgres
+[ -n "$POSTGRES_PASSWORD" ] || POSTGRES_PASSWORD=postgres
+[ -n "$POSTGRES_DB" ]       || POSTGRES_DB=recipes
+
+cat > /opt/recipes/values.yaml <<EOF
+postgres:
+  image:
+    repository: juancavallotti/recipes-db
+    tag: "${image_tag}"
+    pullPolicy: Always
+  auth:
+    username: "$POSTGRES_USER"
+    password: "$POSTGRES_PASSWORD"
+    database: "$POSTGRES_DB"
+backend:
+  image:
+    repository: juancavallotti/recipes-api
+    tag: "${image_tag}"
+    pullPolicy: Always
+agent:
+  image:
+    repository: juancavallotti/recipes-agent
+    tag: "${image_tag}"
+    pullPolicy: Always
+  geminiApiKeySecret:
+    create: true
+    value: "$GEMINI_API_KEY"
+  openaiApiKeySecret:
+    value: "$OPENAI_API_KEY"
+  anthropicApiKeySecret:
+    value: "$ANTHROPIC_API_KEY"
+web:
+  image:
+    repository: juancavallotti/recipes-web
+    tag: "${image_tag}"
+    pullPolicy: Always
+embeddingProvider: "$EMBEDDING_PROVIDER"
+ingress:
+  enabled: true
+  className: traefik
+  host: "${domain}"
+  tls:
+    enabled: true
+    secretName: recipes-tls
+    clusterIssuer: letsencrypt-prod
+EOF
+
+# --- Install the recipes chart from Docker Hub OCI ---
+helm upgrade --install recipes oci://registry-1.docker.io/juancavallotti/recipes \
+  --version ${chart_version} \
+  --namespace recipes --create-namespace \
+  -f /opt/recipes/values.yaml \
+  --wait --timeout 10m
+
+touch /opt/recipes/.provisioned
+echo "provisioning complete"
