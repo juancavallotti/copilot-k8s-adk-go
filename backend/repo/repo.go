@@ -72,6 +72,24 @@ func (r *Repo) GetRecipe(ctx context.Context, id string) (types.Recipe, error) {
 	return r.recipes.GetRecipe(ctx, id)
 }
 
+// GetRecipesWithPhotos returns all recipes with photo base64 embedded.
+// GetRecipes/GetRecipe omit base64 (slim metadata only); use these
+// WithPhotos variants when the raw image bytes are required, e.g. backup
+// export.
+func (r *Repo) GetRecipesWithPhotos(ctx context.Context) ([]types.Recipe, error) {
+	return r.recipes.GetRecipesWithPhotos(ctx)
+}
+
+func (r *Repo) GetRecipeWithPhotos(ctx context.Context, id string) (types.Recipe, error) {
+	return r.recipes.GetRecipeWithPhotos(ctx, id)
+}
+
+// GetImageBase64 returns the stored base64 payload for a single image by
+// id. Backs the cacheable GET /images/:id endpoint.
+func (r *Repo) GetImageBase64(ctx context.Context, imageID string) (string, error) {
+	return r.recipes.GetImageBase64(ctx, imageID)
+}
+
 func (r *Repo) CreateRecipe(ctx context.Context, recipe types.Recipe) (string, error) {
 	return r.recipes.CreateRecipe(ctx, recipe)
 }

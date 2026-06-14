@@ -17,7 +17,10 @@ export type Recipe = {
 
 export type RecipePhoto = {
   id?: string;
-  image_base64: string;
+  // Image bytes are served by the cacheable `/images/:id` endpoint, so
+  // list/detail responses carry only the id and omit the base64 payload.
+  // Still optional here for legacy/export payloads that include it.
+  image_base64?: string;
   featured: boolean;
 };
 

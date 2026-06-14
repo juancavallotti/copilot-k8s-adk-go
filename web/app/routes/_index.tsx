@@ -1,14 +1,15 @@
 import { Download, Upload } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef } from "react";
 import {
+  Await,
   Link,
   useFetcher,
   useLoaderData,
-  useNavigation,
   useRevalidator,
 } from "react-router";
 
 import { RecipeList } from "~/components/recipe-list";
+import { RecipeListSkeleton } from "~/components/recipe-list-skeleton";
 import type { Recipe } from "~/lib/recipe-api";
 import type { RestoreResult } from "~/lib/recipes-http.server";
 import {
@@ -27,18 +28,25 @@ type DeleteActionResult = { ok: true } | { ok: false; error: string };
 
 type IndexActionResult = DeleteActionResult | RestoreActionResult;
 
+export type RecipesListData = {
+  recipes: Recipe[] | null;
+  listError: string | null;
+};
+
 export async function loader({ request }: Route.LoaderArgs) {
   const { listRecipes } = await import("~/lib/recipes-http.server");
-  try {
-    const recipes = await listRecipes(request);
-    return { recipes, listError: null as string | null };
-  } catch (err) {
-    return {
-      recipes: null as Recipe[] | null,
-      listError:
-        err instanceof Error ? err.message : "Something went wrong",
-    };
-  }
+  // Return the promise unawaited so the page shell streams immediately and
+  // the recipe list fills in behind a <Suspense> skeleton. Errors are folded
+  // into the resolved value (never rejected) so <Await> renders the inline
+  // "Try again" panel rather than the route error boundary.
+  const recipesPromise: Promise<RecipesListData> = listRecipes(request).then(
+    (recipes) => ({ recipes, listError: null }),
+    (err) => ({
+      recipes: null,
+      listError: err instanceof Error ? err.message : "Something went wrong",
+    }),
+  );
+  return { recipesPromise };
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -92,10 +100,7 @@ export function meta({}: Route.MetaArgs) {
 }
 
 function RecipesIndexContent() {
-  const loaderData = useLoaderData<typeof loader>();
-  const { state, dispatch } = useRecipesIndexState();
-  const { recipes, listError, deletingId, deleteError } = state;
-  const navigation = useNavigation();
+  const { recipesPromise } = useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
   const restoreFetcher = useFetcher<IndexActionResult>();
   const restoreFormRef = useRef<HTMLFormElement | null>(null);
@@ -124,62 +129,6 @@ function RecipesIndexContent() {
       void revalidator.revalidate();
     }
   }, [restoreResult, revalidator]);
-
-  const isLoadingList =
-    navigation.state === "loading" &&
-    navigation.location?.pathname === "/" &&
-    navigation.formMethod == null;
-
-  useEffect(() => {
-    if (loaderData.listError != null) {
-      dispatch({
-        type: RecipesIndexActionType.FETCH_FAILED,
-        data: loaderData.listError,
-      });
-    } else if (loaderData.recipes != null) {
-      dispatch({
-        type: RecipesIndexActionType.FETCH_SUCCESS,
-        data: loaderData.recipes,
-      });
-    }
-  }, [loaderData, dispatch]);
-
-  function retryList() {
-    dispatch({ type: RecipesIndexActionType.FETCH_STARTED });
-    void revalidator.revalidate();
-  }
-
-  const handleDeleteStart = useCallback(
-    (id: string) =>
-      dispatch({
-        type: RecipesIndexActionType.DELETE_STARTED,
-        data: id,
-      }),
-    [dispatch],
-  );
-
-  const handleDeleteSuccess = useCallback(
-    (id: string) =>
-      dispatch({
-        type: RecipesIndexActionType.DELETE_SUCCEEDED,
-        data: id,
-      }),
-    [dispatch],
-  );
-
-  const handleDeleteFailure = useCallback(
-    (error: string) =>
-      dispatch({
-        type: RecipesIndexActionType.DELETE_FAILED,
-        data: error,
-      }),
-    [dispatch],
-  );
-
-  const handleDeleteErrorDismiss = useCallback(
-    () => dispatch({ type: RecipesIndexActionType.DELETE_DISMISS }),
-    [dispatch],
-  );
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -256,52 +205,118 @@ function RecipesIndexContent() {
         </div>
       ) : null}
 
-      {listError ? (
-        <div
-          className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
-          role="alert"
-        >
-          <p>{listError}</p>
-          <button
-            type="button"
-            className="mt-3 text-sm font-medium text-red-900 underline-offset-2 hover:underline dark:text-red-100"
-            onClick={retryList}
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {!listError && (recipes === null || isLoadingList) ? (
-        <p className="mt-8 text-sm text-zinc-500 dark:text-zinc-400">Loading…</p>
-      ) : null}
-
-      {!listError && recipes !== null && !isLoadingList && recipes.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/80 p-8 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            No recipes yet. Create one to get started.
-          </p>
-          <Link
-            to="/create"
-            className="mt-4 inline-flex items-center justify-center rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-          >
-            Create recipe
-          </Link>
-        </div>
-      ) : null}
-
-      {!listError && recipes !== null && !isLoadingList && recipes.length > 0 ? (
-        <RecipeList
-          recipes={recipes}
-          deletingId={deletingId}
-          deleteError={deleteError}
-          onDeleteStart={handleDeleteStart}
-          onDeleteSuccess={handleDeleteSuccess}
-          onDeleteFailure={handleDeleteFailure}
-          onDeleteErrorDismiss={handleDeleteErrorDismiss}
-        />
-      ) : null}
+      <Suspense fallback={<RecipeListSkeleton />}>
+        <Await resolve={recipesPromise}>
+          {(data: RecipesListData) => <RecipesListSection data={data} />}
+        </Await>
+      </Suspense>
     </div>
+  );
+}
+
+// Renders the recipe list once the loader promise resolves. Seeds the index
+// state machine from the resolved data (so optimistic deletes work) and owns
+// the delete handlers + the inline list-error retry.
+function RecipesListSection({ data }: { data: RecipesListData }) {
+  const { state, dispatch } = useRecipesIndexState();
+  const revalidator = useRevalidator();
+  const { deletingId, deleteError } = state;
+
+  useEffect(() => {
+    if (data.listError != null) {
+      dispatch({
+        type: RecipesIndexActionType.FETCH_FAILED,
+        data: data.listError,
+      });
+    } else if (data.recipes != null) {
+      dispatch({
+        type: RecipesIndexActionType.FETCH_SUCCESS,
+        data: data.recipes,
+      });
+    }
+  }, [data, dispatch]);
+
+  // Prefer state (carries optimistic delete edits); fall back to the freshly
+  // resolved data on the first render before the seeding effect has run.
+  const recipes = state.recipes ?? data.recipes;
+  const listError = state.listError ?? data.listError;
+
+  function retryList() {
+    dispatch({ type: RecipesIndexActionType.FETCH_STARTED });
+    void revalidator.revalidate();
+  }
+
+  const handleDeleteStart = useCallback(
+    (id: string) =>
+      dispatch({ type: RecipesIndexActionType.DELETE_STARTED, data: id }),
+    [dispatch],
+  );
+
+  const handleDeleteSuccess = useCallback(
+    (id: string) =>
+      dispatch({ type: RecipesIndexActionType.DELETE_SUCCEEDED, data: id }),
+    [dispatch],
+  );
+
+  const handleDeleteFailure = useCallback(
+    (error: string) =>
+      dispatch({ type: RecipesIndexActionType.DELETE_FAILED, data: error }),
+    [dispatch],
+  );
+
+  const handleDeleteErrorDismiss = useCallback(
+    () => dispatch({ type: RecipesIndexActionType.DELETE_DISMISS }),
+    [dispatch],
+  );
+
+  if (listError != null) {
+    return (
+      <div
+        className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+        role="alert"
+      >
+        <p>{listError}</p>
+        <button
+          type="button"
+          className="mt-3 text-sm font-medium text-red-900 underline-offset-2 hover:underline dark:text-red-100"
+          onClick={retryList}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (recipes == null) {
+    return <RecipeListSkeleton />;
+  }
+
+  if (recipes.length === 0) {
+    return (
+      <div className="mt-8 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/80 p-8 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          No recipes yet. Create one to get started.
+        </p>
+        <Link
+          to="/create"
+          className="mt-4 inline-flex items-center justify-center rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+        >
+          Create recipe
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <RecipeList
+      recipes={recipes}
+      deletingId={deletingId}
+      deleteError={deleteError}
+      onDeleteStart={handleDeleteStart}
+      onDeleteSuccess={handleDeleteSuccess}
+      onDeleteFailure={handleDeleteFailure}
+      onDeleteErrorDismiss={handleDeleteErrorDismiss}
+    />
   );
 }
 

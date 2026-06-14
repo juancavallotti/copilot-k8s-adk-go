@@ -60,10 +60,17 @@ func validateRecipeContent(recipe types.Recipe) error {
 func validatePhotos(photos []types.Photo) error {
 	featured := 0
 	for i, photo := range photos {
-		if strings.TrimSpace(photo.ImageBase64) == "" {
-			return fmt.Errorf("%w: photo %d image_base64 is required", ErrInvalidRecipe, i+1)
-		}
-		if _, err := base64.StdEncoding.DecodeString(photo.ImageBase64); err != nil {
+		// A photo with an id references an already-stored image, so its
+		// base64 may be omitted (list/detail responses no longer carry
+		// it — image bytes are served by /images/:id). Only a brand-new
+		// photo, which has no id yet, must supply the bytes inline.
+		hasID := strings.TrimSpace(photo.ID) != ""
+		hasBase64 := strings.TrimSpace(photo.ImageBase64) != ""
+		if !hasBase64 {
+			if !hasID {
+				return fmt.Errorf("%w: photo %d image_base64 is required", ErrInvalidRecipe, i+1)
+			}
+		} else if _, err := base64.StdEncoding.DecodeString(photo.ImageBase64); err != nil {
 			return fmt.Errorf("%w: photo %d image_base64 is not valid base64", ErrInvalidRecipe, i+1)
 		}
 		if photo.Featured {

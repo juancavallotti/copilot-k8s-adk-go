@@ -12,7 +12,20 @@ import (
 	types "juancavallotti.com/recipe-types"
 )
 
+// GetRecipes returns all recipes with slim photo metadata (id + featured,
+// no base64). Image bytes are served separately by the cacheable
+// /images/:id endpoint so list responses stay small.
 func (s *Store) GetRecipes(ctx context.Context) ([]types.Recipe, error) {
+	return s.getRecipes(ctx, false)
+}
+
+// GetRecipesWithPhotos returns all recipes with photo base64 embedded.
+// Used by the backup export path, which needs the raw image bytes.
+func (s *Store) GetRecipesWithPhotos(ctx context.Context) ([]types.Recipe, error) {
+	return s.getRecipes(ctx, true)
+}
+
+func (s *Store) getRecipes(ctx context.Context, withBase64 bool) ([]types.Recipe, error) {
 	if s.db == nil {
 		return nil, errNilDB
 	}
@@ -45,7 +58,11 @@ ORDER BY created_at DESC`)
 		return nil, err
 	}
 
-	photosByRecipeID, err := s.loadPhotosForRecipes(ctx, ids)
+	loadPhotos := s.loadPhotoMetaForRecipes
+	if withBase64 {
+		loadPhotos = s.loadPhotosForRecipes
+	}
+	photosByRecipeID, err := loadPhotos(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +74,19 @@ ORDER BY created_at DESC`)
 	return out, nil
 }
 
+// GetRecipe returns one recipe with slim photo metadata (id + featured,
+// no base64).
 func (s *Store) GetRecipe(ctx context.Context, id string) (types.Recipe, error) {
+	return s.getRecipe(ctx, id, false)
+}
+
+// GetRecipeWithPhotos returns one recipe with photo base64 embedded. Used
+// by the backup export path.
+func (s *Store) GetRecipeWithPhotos(ctx context.Context, id string) (types.Recipe, error) {
+	return s.getRecipe(ctx, id, true)
+}
+
+func (s *Store) getRecipe(ctx context.Context, id string, withBase64 bool) (types.Recipe, error) {
 	if s.db == nil {
 		return types.Recipe{}, errNilDB
 	}
@@ -128,7 +157,11 @@ SELECT instruction FROM steps WHERE recipe_id = $1::uuid ORDER BY sort_order`, i
 		return types.Recipe{}, err
 	}
 
-	r.Photos, err = s.loadRecipePhotos(ctx, id)
+	if withBase64 {
+		r.Photos, err = s.loadRecipePhotos(ctx, id)
+	} else {
+		r.Photos, err = s.loadRecipePhotoMeta(ctx, id)
+	}
 	if err != nil {
 		return types.Recipe{}, err
 	}

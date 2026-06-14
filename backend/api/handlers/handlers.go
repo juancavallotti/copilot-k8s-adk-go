@@ -20,6 +20,11 @@ func (h *Handlers) Register(r gin.IRouter) {
 	r.GET("/livez", h.Liveness)
 	r.GET("/readyz", h.Readiness)
 
+	// Image ids are global UUIDs, so this lives at the top level rather
+	// than under /recipes (which would also conflict with the
+	// /recipes/:id wildcard in gin's router).
+	r.GET("/images/:image_id", h.GetImage)
+
 	recipes := r.Group("/recipes")
 	{
 		recipes.GET("", h.ListRecipes)

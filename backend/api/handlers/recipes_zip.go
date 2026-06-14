@@ -42,6 +42,8 @@ type importFailEntry struct {
 func (h *Handlers) ExportRecipesZip(c *gin.Context) {
 	ctx := c.Request.Context()
 
+	// Slim list for ids only; each recipe's photo bytes are loaded
+	// individually below via GetRecipeWithPhotos.
 	summaries, err := h.Repo.GetRecipes(ctx)
 	if err != nil {
 		writeRepoErr(c, err)
@@ -56,7 +58,7 @@ func (h *Handlers) ExportRecipesZip(c *gin.Context) {
 	defer zw.Close()
 
 	for _, s := range summaries {
-		rec, err := h.Repo.GetRecipe(ctx, s.ID)
+		rec, err := h.Repo.GetRecipeWithPhotos(ctx, s.ID)
 		if err != nil {
 			_ = c.Error(err)
 			return

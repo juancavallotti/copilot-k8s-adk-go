@@ -48,9 +48,34 @@ describe("recipe photos", () => {
       "photo-1",
     ]);
     expect(photos[0]).toMatchObject({
-      src: "data:image/png;base64,iVBORw0KGgo=",
+      src: "/images/photo-2",
       featured: true,
       source: "stored",
     });
+  });
+
+  it("builds stored photo src from the cacheable image endpoint by id", () => {
+    const photos = getRecipeDisplayPhotos(
+      recipe({
+        image: "",
+        photos: [{ id: "photo-9", featured: true }],
+      }),
+    );
+
+    expect(photos[0]).toMatchObject({
+      src: "/images/photo-9",
+      source: "stored",
+    });
+  });
+
+  it("falls back to an inline base64 data URL when a stored photo has no id", () => {
+    const photos = getRecipeDisplayPhotos(
+      recipe({
+        image: "",
+        photos: [{ image_base64: "iVBORw0KGgo=", featured: true }],
+      }),
+    );
+
+    expect(photos[0]?.src).toBe("data:image/png;base64,iVBORw0KGgo=");
   });
 });
