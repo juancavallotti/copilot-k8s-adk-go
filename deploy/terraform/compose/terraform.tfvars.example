@@ -12,4 +12,4 @@ dns_managed_zone = "your-clouddns-zone-name" # e.g. "juancavallotti-com"
 # machine_type      = "e2-medium"
 # domain            = "recipes.juancavallotti.com"
 # image_tag         = "latest"
-# dotenv_path       = "../../.env"
+# dotenv_path       = "" # empty = repo-root .env

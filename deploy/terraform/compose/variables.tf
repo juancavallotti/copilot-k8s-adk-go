@@ -35,12 +35,12 @@ variable "domain" {
 
 variable "dns_managed_zone" {
   type        = string
-  description = "Name (not DNS name) of the existing Cloud DNS managed zone for juancavallotti.com."
+  description = "Name (not DNS name) of the existing Cloud DNS managed zone."
 }
 
 variable "ssh_source_ranges" {
   type        = list(string)
-  description = "CIDR ranges allowed to reach SSH (port 22). Restrict to your IP; default is open for convenience."
+  description = "CIDR ranges allowed to reach SSH (port 22). Restrict to your IP; default is open."
   default     = ["0.0.0.0/0"]
 }
 
@@ -52,8 +52,8 @@ variable "image_tag" {
 
 variable "dotenv_path" {
   type        = string
-  description = "Path to the local .env file whose entire contents are stored as the Secret Manager secret."
-  default     = "../../.env"
+  description = "Path to the local .env stored as the secret. Empty = repo-root .env (resolved relative to this module)."
+  default     = ""
 }
 
 variable "boot_disk_size_gb" {

@@ -4,7 +4,7 @@ output "static_ip" {
 }
 
 output "url" {
-  description = "Public HTTPS URL once DNS resolves and Caddy issues the cert."
+  description = "Public HTTPS URL once DNS resolves and TLS is issued."
   value       = "https://${var.domain}"
 }
 
@@ -16,4 +16,9 @@ output "ssh_command" {
 output "secret_id" {
   description = "Secret Manager secret holding the .env."
   value       = google_secret_manager_secret.env.secret_id
+}
+
+output "service_account_email" {
+  description = "Email of the VM's service account."
+  value       = google_service_account.vm.email
 }
