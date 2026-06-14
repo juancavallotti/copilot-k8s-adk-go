@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.5.0](https://github.com/juancavallotti/copilot-k8s-adk-go/compare/recipes-v0.4.0...recipes-v0.5.0) (2026-06-14)
+
+
+### Features
+
+* **ci:** added docker compose file ([9f04a32](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/9f04a3261ade9a81b7c5f565bd858031a7663888))
+* **ci:** added support for k3s deployment ([5d07a01](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/5d07a01460ef394902cfb1257086eb6360c0503b))
+* **ci:** added terraform config for 1 node GCE server + Caddy for reverse proxy and SSL ([34f08df](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/34f08dfc4e0baa78f419c7447d600acc14be497a))
+* **web:** manage featured photo and delete photos on edit page ([dca644b](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/dca644b6f2c7bb62ba2a1be2ed393cb9b9c692c9))
+
+
+### Bug Fixes
+
+* **ci:** fixed terraform so it pushes my docker compose and caddy files directly ([4951d7d](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/4951d7d4cb77af52a9b89dc45d7db683ef159b99))
+
+
+### Performance Improvements
+
+* **recipes:** serve photos via cacheable endpoint + streaming list ([91d84f3](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/91d84f363e1ab3a33b4aee6a32167e7c02f41c1e))
+
+
+### Chores
+
+* **docs:** updated readme ([014c285](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/014c28521824fb08e18d17640c2ce242c319ff6a))
+* fixed agent dockerfile to support images temp dir ([24d494c](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/24d494cfc04bfeff236b691b00fd93aba1162730))
+* Merge pull request [#19](https://github.com/juancavallotti/copilot-k8s-adk-go/issues/19) from juancavallotti/docker-compose ([15edd1e](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/15edd1ea6fab262537814c4ede8438ce583f3806))
+* Merge pull request [#21](https://github.com/juancavallotti/copilot-k8s-adk-go/issues/21) from juancavallotti/k3s ([4e70c7c](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/4e70c7c76979c2e5661edb39168176817f55cbbe))
+* Merge pull request [#22](https://github.com/juancavallotti/copilot-k8s-adk-go/issues/22) from juancavallotti/ux-enhancements ([597f3f7](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/597f3f7dc04d57d715887464f72af9ea3f2241f9))
+
+
+### Code Refactoring
+
+* **ci:** split terraform into reusable base module + compose deployment ([7c2d10b](https://github.com/juancavallotti/copilot-k8s-adk-go/commit/7c2d10b4da3e248c76e2aab44a54d7c855a2ed42))
+
 ## [0.4.0](https://github.com/juancavallotti/copilot-k8s-adk-go/compare/recipes-v0.3.0...recipes-v0.4.0) (2026-05-26)
 
 
