@@ -21,10 +21,18 @@ function imageBase64ToSrc(imageBase64: string): string {
   return `data:${mediaType};base64,${trimmed}`;
 }
 
+// Prefer the cacheable image endpoint (keyed by photo id); fall back to an
+// inline base64 data URL only for legacy payloads that carry bytes but no id.
+function storedPhotoToSrc(photo: RecipePhoto): string {
+  if (photo.id != null && photo.id !== "") return `/images/${photo.id}`;
+  if (photo.image_base64 != null) return imageBase64ToSrc(photo.image_base64);
+  return "";
+}
+
 function storedPhotoToDisplayPhoto(photo: RecipePhoto, index: number): DisplayPhoto {
   return {
     key: photo.id ?? `stored-${index}`,
-    src: imageBase64ToSrc(photo.image_base64),
+    src: storedPhotoToSrc(photo),
     featured: photo.featured,
     source: "stored",
   };

@@ -48,6 +48,23 @@ export async function listRecipes(request: Request): Promise<Recipe[]> {
   return res.json() as Promise<Recipe[]>;
 }
 
+/**
+ * Fetch a single image's bytes from the recipes service. The returned
+ * Response is streamed back to the browser by the `/images/:id` resource
+ * route, which forwards the upstream cache headers. Any `If-None-Match`
+ * from the browser is forwarded so the backend can answer 304.
+ */
+export async function fetchImage(
+  request: Request,
+  id: string,
+): Promise<Response> {
+  const base = getApiBase(request);
+  const ifNoneMatch = request.headers.get("If-None-Match");
+  return fetch(`${base}/images/${encodeURIComponent(id)}`, {
+    headers: ifNoneMatch != null ? { "If-None-Match": ifNoneMatch } : undefined,
+  });
+}
+
 export async function getRecipe(
   request: Request,
   id: string,

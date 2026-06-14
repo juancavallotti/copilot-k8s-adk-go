@@ -20,7 +20,7 @@ type Recipe struct {
 
 type Photo struct {
 	ID          string `json:"id,omitempty"`
-	ImageBase64 string `json:"image_base64"`
+	ImageBase64 string `json:"image_base64,omitempty"`
 	Featured    bool   `json:"featured"`
 }
 
